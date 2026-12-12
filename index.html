@@ -467,8 +467,11 @@
       lastGuestLangCode: 'en-US',
       lastGuestLangLabel: '영어 (English)',
       activeSide: null, // 'guest' | 'host' | null
-      mediaRecorder: null,
-      audioChunks: [],
+      audioCtx: null,
+      mediaStream: null,
+      processor: null,
+      pcmChunks: [],
+      sampleRate: 16000,
       recognition: null,
       lastGuestSpeech: { text: '', lang: 'en-US' },
       lastHostSpeech: { text: '', lang: 'ko-KR' }
@@ -560,16 +563,20 @@
       });
 
       const targetHint = side === 'guest'
-        ? 'The speaker is a traveler/foreigner at Incheon Airport. Detect their spoken language automatically, transcribe it, and translate it naturally into Korean.'
-        : `The speaker is a Korean airport staff member speaking Korean. Transcribe the Korean and translate it naturally into ${state.lastGuestLangLabel} (BCP-47: ${state.lastGuestLangCode}).`;
+        ? 'The speaker is a traveler/foreigner. Listen carefully ONLY to the attached audio. Detect their spoken language automatically, transcribe their exact words, and translate them naturally into Korean.'
+        : `The speaker is a Korean user speaking Korean. Listen carefully ONLY to the attached audio. Transcribe the exact Korean words and translate them naturally into ${state.lastGuestLangLabel} (BCP-47: ${state.lastGuestLangCode}).`;
 
       const prompt = `${targetHint}
+CRITICAL RULES:
+- Transcribe and translate ONLY what is actually spoken in the audio.
+- NEVER invent, guess, or hallucinate sentences if the audio is silent, unclear, or noise.
+- If no clear speech is heard, set "transcript" and "translation" to "".
 Return ONLY valid JSON with these exact keys:
 {
   "detected_language_name": "Language name in Korean and native script, e.g. 영어 (English)",
   "detected_bcp47": "BCP-47 tag like en-US, ja-JP, zh-CN, ko-KR",
-  "transcript": "exact spoken words",
-  "translation": "natural translation",
+  "transcript": "exact spoken words or empty string",
+  "translation": "natural translation or empty string",
   "target_bcp47": "BCP-47 tag of translation"
 }`;
 
@@ -585,7 +592,7 @@ Return ONLY valid JSON with these exact keys:
             contents: [{
               parts: [
                 { text: prompt },
-                { inline_data: { mime_type: blob.type || 'audio/webm', data: base64 } }
+                { inline_data: { mime_type: 'audio/wav', data: base64 } }
               ]
             }],
             generationConfig: { responseMimeType: 'application/json' }
@@ -603,6 +610,11 @@ Return ONLY valid JSON with these exact keys:
       const json = await res.json();
       const raw = json?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
       const parsed = JSON.parse(raw);
+
+      if (!parsed.transcript || !parsed.translation) {
+        setMicUI(side, 'idle', side === 'guest' ? 'Could not hear clearly. Try again.' : '목소리가 잘 안 들렸어요. 다시 말씀해 주세요.');
+        return;
+      }
 
       if (side === 'guest') {
         state.lastGuestLangCode = parsed.detected_bcp47 || 'en-US';
@@ -636,40 +648,105 @@ Return ONLY valid JSON with these exact keys:
       }
     }
 
+    function encodeWav16k(chunks, inputSampleRate) {
+      let totalLen = 0;
+      for (const c of chunks) totalLen += c.length;
+      const merged = new Float32Array(totalLen);
+      let offset = 0;
+      for (const c of chunks) {
+        merged.set(c, offset);
+        offset += c.length;
+      }
+
+      const targetRate = 16000;
+      const ratio = inputSampleRate / targetRate;
+      const outLen = Math.floor(merged.length / ratio);
+      const samples = new Int16Array(outLen);
+      for (let i = 0; i < outLen; i++) {
+        const idx = Math.floor(i * ratio);
+        const s = Math.max(-1, Math.min(1, merged[idx]));
+        samples[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+      }
+
+      const buffer = new ArrayBuffer(44 + samples.length * 2);
+      const view = new DataView(buffer);
+      const writeStr = (pos, str) => {
+        for (let i = 0; i < str.length; i++) view.setUint8(pos + i, str.charCodeAt(i));
+      };
+      writeStr(0, 'RIFF');
+      view.setUint32(4, 36 + samples.length * 2, true);
+      writeStr(8, 'WAVE');
+      writeStr(12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, targetRate, true);
+      view.setUint32(28, targetRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, 'data');
+      view.setUint32(40, samples.length * 2, true);
+      for (let i = 0; i < samples.length; i++) {
+        view.setInt16(44 + i * 2, samples[i], true);
+      }
+      return new Blob([buffer], { type: 'audio/wav' });
+    }
+
     async function toggleAIMic(side) {
-      if (state.activeSide === side && state.mediaRecorder) {
-        state.mediaRecorder.stop();
+      if (state.activeSide === side && state.audioCtx) {
+        const chunks = state.pcmChunks.slice();
+        const sr = state.sampleRate;
+        try {
+          if (state.processor) state.processor.disconnect();
+          if (state.mediaStream) state.mediaStream.getTracks().forEach((t) => t.stop());
+          await state.audioCtx.close();
+        } catch (_) {}
+        state.processor = null;
+        state.mediaStream = null;
+        state.audioCtx = null;
+        state.pcmChunks = [];
+
+        const wavBlob = encodeWav16k(chunks, sr);
+        if (wavBlob.size < 8000) {
+          setMicUI(side, 'idle', side === 'guest' ? 'Too short. Speak a bit longer.' : '너무 짧아요. 조금 더 길게 말씀해 주세요.');
+          state.activeSide = null;
+          return;
+        }
+        try {
+          await runGeminiAudio(wavBlob, side);
+          const statusEl = side === 'guest' ? el.guestStatus : el.hostStatus;
+          if (statusEl.textContent === 'Translating...' || statusEl.textContent === '번역 중...') {
+            setMicUI(side, 'idle', '');
+          }
+        } catch (err) {
+          setMicUI(side, 'idle', err.message || '번역 실패');
+        }
+        state.activeSide = null;
         return;
       }
       if (state.activeSide) return;
 
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioCtx();
+        const source = ctx.createMediaStreamSource(stream);
+        const processor = ctx.createScriptProcessor(4096, 1, 1);
+
         state.activeSide = side;
-        state.audioChunks = [];
-        const recorder = new MediaRecorder(stream);
-        state.mediaRecorder = recorder;
+        state.audioCtx = ctx;
+        state.mediaStream = stream;
+        state.processor = processor;
+        state.sampleRate = ctx.sampleRate || 48000;
+        state.pcmChunks = [];
 
-        recorder.ondataavailable = (e) => {
-          if (e.data.size > 0) state.audioChunks.push(e.data);
+        processor.onaudioprocess = (e) => {
+          const data = e.inputBuffer.getChannelData(0);
+          state.pcmChunks.push(new Float32Array(data));
         };
 
-        recorder.onstop = async () => {
-          stream.getTracks().forEach((t) => t.stop());
-          const blob = new Blob(state.audioChunks, { type: recorder.mimeType || 'audio/webm' });
-          state.mediaRecorder = null;
-          try {
-            await runGeminiAudio(blob, side);
-          } catch (err) {
-            setMicUI(side, 'idle', err.message || '번역 실패');
-            state.activeSide = null;
-            return;
-          }
-          setMicUI(side, 'idle', '');
-          state.activeSide = null;
-        };
-
-        recorder.start();
+        source.connect(processor);
+        processor.connect(ctx.destination);
         setMicUI(side, 'recording', side === 'guest' ? 'Listening... Tap to stop' : '듣고 있어요... 다 말하면 누르세요');
       } catch (err) {
         setMicUI(side, 'idle', '마이크 권한을 허용해 주세요');
