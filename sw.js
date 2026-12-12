@@ -1,4 +1,4 @@
-const CACHE_NAME = 'universal-translator-v1';
+const CACHE_NAME = 'universal-translator-v2';
 const ASSETS = ['./', './index.html', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', (event) => {
