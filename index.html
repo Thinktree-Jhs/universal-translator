@@ -122,22 +122,18 @@
       min-height: 0;
       display: flex;
       flex-direction: column;
-      align-items: center;
-      text-align: center;
+      align-items: stretch;
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
       touch-action: pan-y;
-      padding: 10px 6px;
-      gap: 8px;
+      padding: 8px 4px;
+      gap: 10px;
     }
 
-    .main-text {
-      margin-top: auto;
-      font-size: clamp(22px, 5.2vw, 30px);
-      font-weight: 700;
-      line-height: 1.38;
-      word-break: keep-all;
-      color: var(--text-main);
+    .placeholder-wrap {
+      margin: auto 0;
+      text-align: center;
+      padding: 12px;
     }
 
     .main-text.placeholder {
@@ -146,12 +142,51 @@
       color: rgba(255, 255, 255, 0.55);
     }
 
-    .sub-text {
-      margin-bottom: auto;
-      font-size: 14px;
-      line-height: 1.4;
-      color: rgba(255, 255, 255, 0.65);
+    .msg-bubble {
       max-width: 92%;
+      padding: 11px 14px;
+      border-radius: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      word-break: keep-all;
+      animation: fadeUp 0.18s ease-out;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .msg-bubble.incoming {
+      align-self: flex-start;
+      background: rgba(255, 255, 255, 0.11);
+      border-bottom-left-radius: 4px;
+    }
+
+    .msg-bubble.outgoing {
+      align-self: flex-end;
+      background: rgba(16, 185, 129, 0.22);
+      border-bottom-right-radius: 4px;
+    }
+
+    .msg-main {
+      font-size: clamp(19px, 4.6vw, 24px);
+      font-weight: 700;
+      line-height: 1.38;
+      color: var(--text-main);
+    }
+
+    .msg-bubble.outgoing .msg-main {
+      font-size: clamp(16px, 4vw, 19px);
+      font-weight: 600;
+      color: #d1fae5;
+    }
+
+    .msg-sub {
+      font-size: 13px;
+      line-height: 1.35;
+      color: rgba(255, 255, 255, 0.65);
     }
 
     .mic-row {
@@ -370,9 +405,10 @@
         </button>
       </div>
 
-      <div class="text-area">
-        <div class="main-text placeholder" id="guestMainText">Tap the mic to speak</div>
-        <div class="sub-text" id="guestSubText"></div>
+      <div class="text-area" id="guestTextArea">
+        <div class="placeholder-wrap" id="guestPlaceholder">
+          <div class="main-text placeholder">Tap the mic to speak</div>
+        </div>
       </div>
 
       <div class="mic-row">
@@ -417,9 +453,10 @@
         </button>
       </div>
 
-      <div class="text-area">
-        <div class="main-text placeholder" id="hostMainText">마이크를 눌러서 말씀하세요</div>
-        <div class="sub-text" id="hostSubText"></div>
+      <div class="text-area" id="hostTextArea">
+        <div class="placeholder-wrap" id="hostPlaceholder">
+          <div class="main-text placeholder">마이크를 눌러서 말씀하세요</div>
+        </div>
       </div>
 
       <div class="mic-row">
@@ -483,14 +520,14 @@
 
     const el = {
       guestLangLabel: document.getElementById('guestLangLabel'),
-      guestMainText: document.getElementById('guestMainText'),
-      guestSubText: document.getElementById('guestSubText'),
+      guestTextArea: document.getElementById('guestTextArea'),
+      guestPlaceholder: document.getElementById('guestPlaceholder'),
       guestMicBtn: document.getElementById('guestMicBtn'),
       guestStatus: document.getElementById('guestStatus'),
       guestSpeakBtn: document.getElementById('guestSpeakBtn'),
 
-      hostMainText: document.getElementById('hostMainText'),
-      hostSubText: document.getElementById('hostSubText'),
+      hostTextArea: document.getElementById('hostTextArea'),
+      hostPlaceholder: document.getElementById('hostPlaceholder'),
       hostMicBtn: document.getElementById('hostMicBtn'),
       hostStatus: document.getElementById('hostStatus'),
       hostSpeakBtn: document.getElementById('hostSpeakBtn'),
@@ -538,15 +575,41 @@
       status.textContent = message || '';
     }
 
+    function addBubble(area, placeholderEl, type, mainText, subText) {
+      if (placeholderEl) placeholderEl.style.display = 'none';
+      const bubble = document.createElement('div');
+      bubble.className = `msg-bubble ${type}`;
+      const main = document.createElement('div');
+      main.className = 'msg-main';
+      main.textContent = mainText;
+      bubble.appendChild(main);
+      if (subText) {
+        const sub = document.createElement('div');
+        sub.className = 'msg-sub';
+        sub.textContent = subText;
+        bubble.appendChild(sub);
+      }
+      area.appendChild(bubble);
+      area.scrollTo({ top: area.scrollHeight, behavior: 'smooth' });
+    }
+
+    function appendConversation(speakerSide, transcript, translation, guestLabel) {
+      if (speakerSide === 'guest') {
+        addBubble(el.guestTextArea, el.guestPlaceholder, 'outgoing', transcript, '');
+        addBubble(el.hostTextArea, el.hostPlaceholder, 'incoming', translation, `${guestLabel}: ${transcript}`);
+      } else {
+        addBubble(el.hostTextArea, el.hostPlaceholder, 'outgoing', transcript, '');
+        addBubble(el.guestTextArea, el.guestPlaceholder, 'incoming', translation, transcript);
+      }
+    }
+
     function resetScreen() {
-      el.guestMainText.textContent = 'Tap the mic to speak';
-      el.guestMainText.classList.add('placeholder');
-      el.guestSubText.textContent = '';
+      el.guestTextArea.querySelectorAll('.msg-bubble').forEach((n) => n.remove());
+      el.guestPlaceholder.style.display = '';
       el.guestSpeakBtn.classList.remove('visible');
 
-      el.hostMainText.textContent = '마이크를 눌러서 말씀하세요';
-      el.hostMainText.classList.add('placeholder');
-      el.hostSubText.textContent = '';
+      el.hostTextArea.querySelectorAll('.msg-bubble').forEach((n) => n.remove());
+      el.hostPlaceholder.style.display = '';
       el.hostSpeakBtn.classList.remove('visible');
     }
 
@@ -625,26 +688,12 @@ Return ONLY valid JSON with these exact keys:
         state.lastGuestLangLabel = parsed.detected_language_name || state.lastGuestLangCode;
         el.guestLangLabel.textContent = state.lastGuestLangLabel;
 
-        el.guestMainText.textContent = parsed.transcript || '(인식된 내용 없음)';
-        el.guestMainText.classList.remove('placeholder');
-        el.guestSubText.textContent = '';
-
-        el.hostMainText.textContent = parsed.translation || '';
-        el.hostMainText.classList.remove('placeholder');
-        el.hostSubText.textContent = `${state.lastGuestLangLabel}: ${parsed.transcript || ''}`;
-
+        appendConversation('guest', parsed.transcript, parsed.translation, state.lastGuestLangLabel);
         state.lastHostSpeech = { text: parsed.translation || '', lang: 'ko-KR' };
         el.hostSpeakBtn.classList.toggle('visible', Boolean(parsed.translation));
         speakText(parsed.translation, 'ko-KR');
       } else {
-        el.hostMainText.textContent = parsed.transcript || '(인식된 내용 없음)';
-        el.hostMainText.classList.remove('placeholder');
-        el.hostSubText.textContent = '';
-
-        el.guestMainText.textContent = parsed.translation || '';
-        el.guestMainText.classList.remove('placeholder');
-        el.guestSubText.textContent = parsed.transcript || '';
-
+        appendConversation('host', parsed.transcript, parsed.translation, state.lastGuestLangLabel);
         const outLang = parsed.target_bcp47 || state.lastGuestLangCode;
         state.lastGuestSpeech = { text: parsed.translation || '', lang: outLang };
         el.guestSpeakBtn.classList.toggle('visible', Boolean(parsed.translation));
@@ -791,13 +840,7 @@ Return ONLY valid JSON with these exact keys:
           if (side === 'guest') {
             const sl = guestCode.split('-')[0];
             const translated = await translatePlainText(transcript, sl, 'ko');
-            el.guestMainText.textContent = transcript;
-            el.guestMainText.classList.remove('placeholder');
-            el.guestSubText.textContent = '';
-
-            el.hostMainText.textContent = translated;
-            el.hostMainText.classList.remove('placeholder');
-            el.hostSubText.textContent = transcript;
+            appendConversation('guest', transcript, translated, LANG_NAMES[guestCode] || guestCode);
 
             state.lastHostSpeech = { text: translated, lang: 'ko-KR' };
             el.hostSpeakBtn.classList.add('visible');
@@ -805,13 +848,7 @@ Return ONLY valid JSON with these exact keys:
           } else {
             const tl = guestCode.split('-')[0];
             const translated = await translatePlainText(transcript, 'ko', tl);
-            el.hostMainText.textContent = transcript;
-            el.hostMainText.classList.remove('placeholder');
-            el.hostSubText.textContent = '';
-
-            el.guestMainText.textContent = translated;
-            el.guestMainText.classList.remove('placeholder');
-            el.guestSubText.textContent = transcript;
+            appendConversation('host', transcript, translated, LANG_NAMES[guestCode] || guestCode);
 
             state.lastGuestSpeech = { text: translated, lang: guestCode };
             el.guestSpeakBtn.classList.add('visible');
