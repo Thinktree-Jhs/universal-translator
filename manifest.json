@@ -1,0 +1,18 @@
+{
+  "name": "만능통역",
+  "short_name": "만능통역",
+  "description": "공항 현장용 마주보기 만국어 통역 앱",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0f0e",
+  "theme_color": "#0b3d30",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

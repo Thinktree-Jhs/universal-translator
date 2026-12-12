@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b3d30" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>만능통역</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    :root {
+      --top-bg: #08382c;
+      --top-surface: rgba(255, 255, 255, 0.08);
+      --bottom-bg: #0b0f0e;
+      --bottom-surface: rgba(255, 255, 255, 0.06);
+      --accent: #10b981;
+      --accent-glow: rgba(16, 185, 129, 0.35);
+      --danger: #ef4444;
+      --danger-glow: rgba(239, 68, 68, 0.35);
+      --text-main: #f8fafc;
+      --text-sub: #a7f3d0;
+      --text-muted: #94a3b8;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: var(--bottom-bg);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Noto Sans KR", sans-serif;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      width: 100%;
+    }
+
+    /* 상단(외국인) & 하단(나) 공통 패널 */
+    .panel {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 14px 18px 18px;
+      position: relative;
+      overflow: hidden;
+      min-height: 0;
+    }
+
+    .panel-guest {
+      background: var(--top-bg);
+      transform: rotate(180deg);
+    }
+
+    .panel-host {
+      background: var(--bottom-bg);
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 32px;
+    }
+
+    .lang-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      background: rgba(255, 255, 255, 0.12);
+      color: #ecfdf5;
+    }
+
+    .panel-host .lang-pill {
+      background: rgba(16, 185, 129, 0.15);
+      color: #6ee7b7;
+    }
+
+    .speak-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(255, 255, 255, 0.12);
+      color: #f8fafc;
+      cursor: pointer;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.15s;
+    }
+
+    .speak-btn.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .speak-btn:active {
+      transform: scale(0.92);
+    }
+
+    .text-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      overflow-y: auto;
+      padding: 10px 6px;
+      gap: 8px;
+    }
+
+    .main-text {
+      font-size: clamp(22px, 5.2vw, 30px);
+      font-weight: 700;
+      line-height: 1.38;
+      word-break: keep-all;
+      color: var(--text-main);
+    }
+
+    .main-text.placeholder {
+      font-size: 18px;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.55);
+    }
+
+    .sub-text {
+      font-size: 14px;
+      line-height: 1.4;
+      color: rgba(255, 255, 255, 0.65);
+      max-width: 92%;
+    }
+
+    .mic-row {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .mic-btn {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      border: none;
+      background: var(--accent);
+      color: #032219;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 0 0 8px rgba(16, 185, 129, 0.16);
+      transition: transform 0.15s, background 0.2s, box-shadow 0.2s;
+    }
+
+    .mic-btn:active {
+      transform: scale(0.93);
+    }
+
+    .mic-btn.recording {
+      background: var(--danger);
+      color: #ffffff;
+      box-shadow: 0 0 0 12px var(--danger-glow);
+      animation: pulse 1.2s infinite;
+    }
+
+    .mic-btn.processing {
+      background: #f59e0b;
+      color: #1f1300;
+      box-shadow: 0 0 0 8px rgba(245, 158, 11, 0.25);
+    }
+
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 6px var(--danger-glow); }
+      70% { box-shadow: 0 0 0 18px rgba(239, 68, 68, 0); }
+      100% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
+    }
+
+    .mic-status {
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.65);
+      min-height: 16px;
+    }
+
+    /* 중앙 구분 바 */
+    .divider-bar {
+      height: 48px;
+      background: #141a18;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 700;
+      color: #e2e8f0;
+    }
+
+    .mode-badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.16);
+      color: #34d399;
+    }
+
+    .mode-badge.basic {
+      background: rgba(148, 163, 184, 0.18);
+      color: #cbd5e1;
+    }
+
+    .divider-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .lang-select {
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .icon-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      border: none;
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .icon-btn:active {
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    /* 설정 모달 */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      width: 100%;
+      max-width: 400px;
+      background: #161d1b;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 18px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .modal h2 {
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .modal p {
+      font-size: 13px;
+      line-height: 1.5;
+      color: #cbd5e1;
+    }
+
+    .field-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: #94a3b8;
+      margin-bottom: 6px;
+      display: block;
+    }
+
+    .text-input {
+      width: 100%;
+      background: #0b0f0e;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 10px;
+      padding: 11px 12px;
+      color: #f8fafc;
+      font-size: 14px;
+    }
+
+    .modal-buttons {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .btn {
+      padding: 10px 16px;
+      border-radius: 10px;
+      border: none;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.1);
+      color: #e2e8f0;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #032219;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- 상단: 외국인 화면 (180도 회전) -->
+    <section class="panel panel-guest">
+      <div class="panel-header">
+        <span class="lang-pill" id="guestLangLabel">자동 감지 · Auto</span>
+        <button class="speak-btn" id="guestSpeakBtn" title="다시 듣기" aria-label="다시 듣기">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        </button>
+      </div>
+
+      <div class="text-area">
+        <div class="main-text placeholder" id="guestMainText">Tap the mic to speak</div>
+        <div class="sub-text" id="guestSubText"></div>
+      </div>
+
+      <div class="mic-row">
+        <button class="mic-btn" id="guestMicBtn" aria-label="상대방 마이크">
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3zm5-3a1 1 0 1 0-2 0 3 3 0 0 1-6 0 1 1 0 1 0-2 0 5 5 0 0 0 4 4.9V19H8a1 1 0 1 0 0 2h8a1 1 0 1 0 0-2h-3v-3.1A5 5 0 0 0 17 11z"/></svg>
+        </button>
+        <div class="mic-status" id="guestStatus"></div>
+      </div>
+    </section>
+
+    <!-- 중앙 바 -->
+    <div class="divider-bar">
+      <div class="brand">
+        <span>만능통역</span>
+        <span class="mode-badge" id="modeBadge">기본 모드</span>
+      </div>
+      <div class="divider-actions">
+        <select class="lang-select" id="fallbackLangSelect" title="상대방 언어">
+          <option value="en-US">영어</option>
+          <option value="ja-JP">일본어</option>
+          <option value="zh-CN">중국어</option>
+          <option value="vi-VN">베트남어</option>
+          <option value="th-TH">태국어</option>
+          <option value="es-ES">스페인어</option>
+          <option value="ar-SA">아랍어</option>
+        </select>
+        <button class="icon-btn" id="clearBtn" title="화면 지우기" aria-label="화면 지우기">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>
+        </button>
+        <button class="icon-btn" id="settingsBtn" title="AI 설정" aria-label="AI 설정">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- 하단: 내 화면 (한국어) -->
+    <section class="panel panel-host">
+      <div class="panel-header">
+        <span class="lang-pill">한국어</span>
+        <button class="speak-btn" id="hostSpeakBtn" title="다시 듣기" aria-label="다시 듣기">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        </button>
+      </div>
+
+      <div class="text-area">
+        <div class="main-text placeholder" id="hostMainText">마이크를 눌러서 말씀하세요</div>
+        <div class="sub-text" id="hostSubText"></div>
+      </div>
+
+      <div class="mic-row">
+        <button class="mic-btn" id="hostMicBtn" aria-label="내 마이크">
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3zm5-3a1 1 0 1 0-2 0 3 3 0 0 1-6 0 1 1 0 1 0-2 0 5 5 0 0 0 4 4.9V19H8a1 1 0 1 0 0 2h8a1 1 0 1 0 0-2h-3v-3.1A5 5 0 0 0 17 11z"/></svg>
+        </button>
+        <div class="mic-status" id="hostStatus"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- 설정 모달 -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal">
+      <h2>AI 만국어 자동 감지 설정</h2>
+      <p>
+        Google AI Studio에서 발급한 무료 Gemini API 키를 넣으면, 상대가 어느 나라 말을 하든
+        자동으로 언어를 알아듣고 번역해 줍니다. 키는 이 휴대폰 안에만 저장돼요.
+      </p>
+      <div>
+        <label class="field-label" for="apiKeyInput">Gemini API 키 (선택)</label>
+        <input type="password" id="apiKeyInput" class="text-input" placeholder="AIza... (비우면 기본 모드로 작동)" />
+      </div>
+      <div class="modal-buttons">
+        <button class="btn btn-secondary" id="closeSettingsBtn">닫기</button>
+        <button class="btn btn-primary" id="saveSettingsBtn">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    const STORAGE_KEY = 'universal_translator_gemini_key';
+    const LANG_NAMES = {
+      'en-US': '영어 (English)',
+      'ja-JP': '일본어 (日本語)',
+      'zh-CN': '중국어 (中文)',
+      'vi-VN': '베트남어',
+      'th-TH': '태국어',
+      'es-ES': '스페인어',
+      'ar-SA': '아랍어'
+    };
+
+    const state = {
+      apiKey: localStorage.getItem(STORAGE_KEY) || '',
+      lastGuestLangCode: 'en-US',
+      lastGuestLangLabel: '영어 (English)',
+      activeSide: null, // 'guest' | 'host' | null
+      mediaRecorder: null,
+      audioChunks: [],
+      recognition: null,
+      lastGuestSpeech: { text: '', lang: 'en-US' },
+      lastHostSpeech: { text: '', lang: 'ko-KR' }
+    };
+
+    const el = {
+      guestLangLabel: document.getElementById('guestLangLabel'),
+      guestMainText: document.getElementById('guestMainText'),
+      guestSubText: document.getElementById('guestSubText'),
+      guestMicBtn: document.getElementById('guestMicBtn'),
+      guestStatus: document.getElementById('guestStatus'),
+      guestSpeakBtn: document.getElementById('guestSpeakBtn'),
+
+      hostMainText: document.getElementById('hostMainText'),
+      hostSubText: document.getElementById('hostSubText'),
+      hostMicBtn: document.getElementById('hostMicBtn'),
+      hostStatus: document.getElementById('hostStatus'),
+      hostSpeakBtn: document.getElementById('hostSpeakBtn'),
+
+      modeBadge: document.getElementById('modeBadge'),
+      fallbackLangSelect: document.getElementById('fallbackLangSelect'),
+      clearBtn: document.getElementById('clearBtn'),
+      settingsBtn: document.getElementById('settingsBtn'),
+      settingsModal: document.getElementById('settingsModal'),
+      apiKeyInput: document.getElementById('apiKeyInput'),
+      closeSettingsBtn: document.getElementById('closeSettingsBtn'),
+      saveSettingsBtn: document.getElementById('saveSettingsBtn')
+    };
+
+    function refreshModeUI() {
+      if (state.apiKey.trim()) {
+        el.modeBadge.textContent = 'AI 자동감지';
+        el.modeBadge.classList.remove('basic');
+        el.fallbackLangSelect.style.display = 'none';
+        el.guestLangLabel.textContent = state.lastGuestLangLabel || '자동 감지 · Auto';
+      } else {
+        el.modeBadge.textContent = '기본 모드';
+        el.modeBadge.classList.add('basic');
+        el.fallbackLangSelect.style.display = 'inline-block';
+        const code = el.fallbackLangSelect.value;
+        el.guestLangLabel.textContent = LANG_NAMES[code] || code;
+      }
+    }
+
+    function speakText(text, lang) {
+      if (!text || !('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = lang || 'en-US';
+      utter.rate = 0.98;
+      window.speechSynthesis.speak(utter);
+    }
+
+    function setMicUI(side, mode, message) {
+      const btn = side === 'guest' ? el.guestMicBtn : el.hostMicBtn;
+      const status = side === 'guest' ? el.guestStatus : el.hostStatus;
+      btn.classList.remove('recording', 'processing');
+      if (mode === 'recording') btn.classList.add('recording');
+      if (mode === 'processing') btn.classList.add('processing');
+      status.textContent = message || '';
+    }
+
+    function resetScreen() {
+      el.guestMainText.textContent = 'Tap the mic to speak';
+      el.guestMainText.classList.add('placeholder');
+      el.guestSubText.textContent = '';
+      el.guestSpeakBtn.classList.remove('visible');
+
+      el.hostMainText.textContent = '마이크를 눌러서 말씀하세요';
+      el.hostMainText.classList.add('placeholder');
+      el.hostSubText.textContent = '';
+      el.hostSpeakBtn.classList.remove('visible');
+    }
+
+    async function translatePlainText(text, sourceLang, targetLang) {
+      const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sourceLang)}&tl=${encodeURIComponent(targetLang)}&dt=t&q=${encodeURIComponent(text)}`;
+      const res = await fetch(url);
+      const data = await res.json();
+      return (data[0] || []).map((part) => part[0]).join('');
+    }
+
+    async function runGeminiAudio(blob, side) {
+      setMicUI(side, 'processing', side === 'guest' ? 'Translating...' : '번역 중...');
+      const base64 = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(reader.result.split(',')[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+      });
+
+      const targetHint = side === 'guest'
+        ? 'The speaker is a traveler/foreigner at Incheon Airport. Detect their spoken language automatically, transcribe it, and translate it naturally into Korean.'
+        : `The speaker is a Korean airport staff member speaking Korean. Transcribe the Korean and translate it naturally into ${state.lastGuestLangLabel} (BCP-47: ${state.lastGuestLangCode}).`;
+
+      const prompt = `${targetHint}
+Return ONLY valid JSON with these exact keys:
+{
+  "detected_language_name": "Language name in Korean and native script, e.g. 영어 (English)",
+  "detected_bcp47": "BCP-47 tag like en-US, ja-JP, zh-CN, ko-KR",
+  "transcript": "exact spoken words",
+  "translation": "natural translation",
+  "target_bcp47": "BCP-47 tag of translation"
+}`;
+
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(state.apiKey.trim())}`;
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{
+            parts: [
+              { text: prompt },
+              { inline_data: { mime_type: blob.type || 'audio/webm', data: base64 } }
+            ]
+          }],
+          generationConfig: { responseMimeType: 'application/json' }
+        })
+      });
+
+      if (!res.ok) {
+        throw new Error(`Gemini API 오류 (${res.status})`);
+      }
+
+      const json = await res.json();
+      const raw = json?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+      const parsed = JSON.parse(raw);
+
+      if (side === 'guest') {
+        state.lastGuestLangCode = parsed.detected_bcp47 || 'en-US';
+        state.lastGuestLangLabel = parsed.detected_language_name || state.lastGuestLangCode;
+        el.guestLangLabel.textContent = state.lastGuestLangLabel;
+
+        el.guestMainText.textContent = parsed.transcript || '(인식된 내용 없음)';
+        el.guestMainText.classList.remove('placeholder');
+        el.guestSubText.textContent = '';
+
+        el.hostMainText.textContent = parsed.translation || '';
+        el.hostMainText.classList.remove('placeholder');
+        el.hostSubText.textContent = `${state.lastGuestLangLabel}: ${parsed.transcript || ''}`;
+
+        state.lastHostSpeech = { text: parsed.translation || '', lang: 'ko-KR' };
+        el.hostSpeakBtn.classList.toggle('visible', Boolean(parsed.translation));
+        speakText(parsed.translation, 'ko-KR');
+      } else {
+        el.hostMainText.textContent = parsed.transcript || '(인식된 내용 없음)';
+        el.hostMainText.classList.remove('placeholder');
+        el.hostSubText.textContent = '';
+
+        el.guestMainText.textContent = parsed.translation || '';
+        el.guestMainText.classList.remove('placeholder');
+        el.guestSubText.textContent = parsed.transcript || '';
+
+        const outLang = parsed.target_bcp47 || state.lastGuestLangCode;
+        state.lastGuestSpeech = { text: parsed.translation || '', lang: outLang };
+        el.guestSpeakBtn.classList.toggle('visible', Boolean(parsed.translation));
+        speakText(parsed.translation, outLang);
+      }
+    }
+
+    async function toggleAIMic(side) {
+      if (state.activeSide === side && state.mediaRecorder) {
+        state.mediaRecorder.stop();
+        return;
+      }
+      if (state.activeSide) return;
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        state.activeSide = side;
+        state.audioChunks = [];
+        const recorder = new MediaRecorder(stream);
+        state.mediaRecorder = recorder;
+
+        recorder.ondataavailable = (e) => {
+          if (e.data.size > 0) state.audioChunks.push(e.data);
+        };
+
+        recorder.onstop = async () => {
+          stream.getTracks().forEach((t) => t.stop());
+          const blob = new Blob(state.audioChunks, { type: recorder.mimeType || 'audio/webm' });
+          state.mediaRecorder = null;
+          try {
+            await runGeminiAudio(blob, side);
+          } catch (err) {
+            setMicUI(side, 'idle', err.message || '번역 실패');
+            state.activeSide = null;
+            return;
+          }
+          setMicUI(side, 'idle', '');
+          state.activeSide = null;
+        };
+
+        recorder.start();
+        setMicUI(side, 'recording', side === 'guest' ? 'Listening... Tap to stop' : '듣고 있어요... 다 말하면 누르세요');
+      } catch (err) {
+        setMicUI(side, 'idle', '마이크 권한을 허용해 주세요');
+        state.activeSide = null;
+      }
+    }
+
+    function toggleFallbackMic(side) {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        setMicUI(side, 'idle', '이 브라우저는 음성인식을 지원하지 않아요');
+        return;
+      }
+
+      if (state.activeSide === side && state.recognition) {
+        state.recognition.stop();
+        return;
+      }
+      if (state.activeSide) return;
+
+      const guestCode = el.fallbackLangSelect.value;
+      const rec = new SpeechRec();
+      rec.lang = side === 'guest' ? guestCode : 'ko-KR';
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+
+      state.activeSide = side;
+      state.recognition = rec;
+      setMicUI(side, 'recording', side === 'guest' ? 'Listening...' : '듣고 있어요...');
+
+      rec.onresult = async (event) => {
+        const transcript = event.results?.[0]?.[0]?.transcript || '';
+        setMicUI(side, 'processing', '번역 중...');
+        try {
+          if (side === 'guest') {
+            const sl = guestCode.split('-')[0];
+            const translated = await translatePlainText(transcript, sl, 'ko');
+            el.guestMainText.textContent = transcript;
+            el.guestMainText.classList.remove('placeholder');
+            el.guestSubText.textContent = '';
+
+            el.hostMainText.textContent = translated;
+            el.hostMainText.classList.remove('placeholder');
+            el.hostSubText.textContent = transcript;
+
+            state.lastHostSpeech = { text: translated, lang: 'ko-KR' };
+            el.hostSpeakBtn.classList.add('visible');
+            speakText(translated, 'ko-KR');
+          } else {
+            const tl = guestCode.split('-')[0];
+            const translated = await translatePlainText(transcript, 'ko', tl);
+            el.hostMainText.textContent = transcript;
+            el.hostMainText.classList.remove('placeholder');
+            el.hostSubText.textContent = '';
+
+            el.guestMainText.textContent = translated;
+            el.guestMainText.classList.remove('placeholder');
+            el.guestSubText.textContent = transcript;
+
+            state.lastGuestSpeech = { text: translated, lang: guestCode };
+            el.guestSpeakBtn.classList.add('visible');
+            speakText(translated, guestCode);
+          }
+          setMicUI(side, 'idle', '');
+        } catch (err) {
+          setMicUI(side, 'idle', '번역 오류');
+        }
+      };
+
+      rec.onerror = () => {
+        setMicUI(side, 'idle', '다시 눌러 말씀해 주세요');
+        state.activeSide = null;
+        state.recognition = null;
+      };
+
+      rec.onend = () => {
+        if (state.activeSide === side) {
+          state.activeSide = null;
+          state.recognition = null;
+          if (el[side === 'guest' ? 'guestStatus' : 'hostStatus'].textContent.includes('Listening') ||
+              el[side === 'guest' ? 'guestStatus' : 'hostStatus'].textContent.includes('듣고')) {
+            setMicUI(side, 'idle', '');
+          }
+        }
+      };
+
+      rec.start();
+    }
+
+    function handleMicClick(side) {
+      if (state.apiKey.trim()) {
+        toggleAIMic(side);
+      } else {
+        toggleFallbackMic(side);
+      }
+    }
+
+    el.guestMicBtn.addEventListener('click', () => handleMicClick('guest'));
+    el.hostMicBtn.addEventListener('click', () => handleMicClick('host'));
+    el.guestSpeakBtn.addEventListener('click', () => speakText(state.lastGuestSpeech.text, state.lastGuestSpeech.lang));
+    el.hostSpeakBtn.addEventListener('click', () => speakText(state.lastHostSpeech.text, state.lastHostSpeech.lang));
+    el.clearBtn.addEventListener('click', resetScreen);
+    el.fallbackLangSelect.addEventListener('change', refreshModeUI);
+
+    el.settingsBtn.addEventListener('click', () => {
+      el.apiKeyInput.value = state.apiKey;
+      el.settingsModal.classList.add('open');
+    });
+    el.closeSettingsBtn.addEventListener('click', () => el.settingsModal.classList.remove('open'));
+    el.saveSettingsBtn.addEventListener('click', () => {
+      state.apiKey = el.apiKeyInput.value.trim();
+      if (state.apiKey) {
+        localStorage.setItem(STORAGE_KEY, state.apiKey);
+      } else {
+        localStorage.removeItem(STORAGE_KEY);
+      }
+      refreshModeUI();
+      el.settingsModal.classList.remove('open');
+    });
+
+    refreshModeUI();
+  </script>
+</body>
+</html>
