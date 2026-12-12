@@ -580,7 +580,7 @@ Return ONLY valid JSON with these exact keys:
   "target_bcp47": "BCP-47 tag of translation"
 }`;
 
-      const models = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
+      const models = ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash'];
       let res = null;
       let lastErr = '';
       for (const model of models) {
@@ -600,7 +600,7 @@ Return ONLY valid JSON with these exact keys:
         });
         if (res.ok) break;
         lastErr = `Gemini API 오류 (${res.status})`;
-        if (res.status !== 404) break;
+        if (![404, 429, 500, 503].includes(res.status)) break;
       }
 
       if (!res || !res.ok) {
@@ -745,8 +745,11 @@ Return ONLY valid JSON with these exact keys:
           state.pcmChunks.push(new Float32Array(data));
         };
 
+        const zeroGain = ctx.createGain();
+        zeroGain.gain.value = 0;
         source.connect(processor);
-        processor.connect(ctx.destination);
+        processor.connect(zeroGain);
+        zeroGain.connect(ctx.destination);
         setMicUI(side, 'recording', side === 'guest' ? 'Listening... Tap to stop' : '듣고 있어요... 다 말하면 누르세요');
       } catch (err) {
         setMicUI(side, 'idle', '마이크 권한을 허용해 주세요');
